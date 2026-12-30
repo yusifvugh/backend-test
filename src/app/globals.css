@@ -2,12 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: light; }
-body { @apply bg-slate-50 text-slate-900; }
-.container-page { @apply mx-auto max-w-7xl px-4 sm:px-6 lg:px-8; }
-.card { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
-.btn { @apply inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-medium transition disabled:opacity-50; }
+:root {
+  color-scheme: light;
+  --bg: #f6f8f7;
+  --surface: #ffffff;
+  --surface-2: #f0f5f3;
+  --text: #13201d;
+  --muted: #5f726d;
+  --border: #d9e5e1;
+  --brand: #0f766e;
+  --brand-2: #115e59;
+  --danger: #dc2626;
+  --warn: #d97706;
+  --ok: #16a34a;
+}
+html { scroll-behavior: smooth; }
+body { @apply bg-[var(--bg)] text-[var(--text)] antialiased; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif; }
+.container-page { @apply mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8; }
+.card { @apply rounded-2xl border border-[var(--border)] bg-white shadow-sm; }
+.btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2; }
 .btn-primary { @apply btn bg-teal-700 text-white hover:bg-teal-800; }
 .btn-secondary { @apply btn bg-slate-100 text-slate-800 hover:bg-slate-200; }
-.input { @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100; }
-.label { @apply mb-1 block text-sm font-medium text-slate-700; }
+.btn-danger { @apply btn bg-red-50 text-red-700 hover:bg-red-100; }
+.btn-ghost { @apply btn bg-transparent text-slate-700 hover:bg-slate-100; }
+.input { @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-100; }
+.label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
+.badge { @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium; }
+.table-wrap { @apply overflow-auto rounded-2xl border border-[var(--border)] bg-white; }
+.table { @apply min-w-full text-sm; }
+.table th { @apply bg-slate-50 px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500; }
+.table td { @apply px-4 py-3 align-top text-slate-700; }
+.table tbody tr { @apply border-t border-slate-100 hover:bg-slate-50/70; }

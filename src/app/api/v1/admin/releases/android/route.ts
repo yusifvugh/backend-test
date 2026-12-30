@@ -16,6 +16,7 @@ const schema = z.object({
   titleAr: z.string().max(200).default("إصدار جديد متاح"),
   messageAr: z.string().max(8000).default(""),
   force: z.boolean().default(false),
+  status: z.enum(["draft","published","withdrawn"]).optional(),
 });
 
 export async function GET(req: Request) {
@@ -30,9 +31,32 @@ export async function PUT(req: Request) {
   try {
     const admin = await requireAdmin(req);
     const body = await readJson(req, schema);
-    const ref = adminDb().collection("releases").doc("android");
-    await ref.set({ ...body, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.email ?? admin.uid }, { merge: true });
+    const db = adminDb();
+    const ref = db.collection("releases").doc("android");
+    const payload = { ...body, status: body.status ?? "published", updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.email ?? admin.uid };
+    await ref.set(payload, { merge: true });
+    // append history snapshot
+    const histRef = db.collection("release_history").doc();
+    await histRef.set({ ...payload, platform: "android", historyId: histRef.id, createdAt: FieldValue.serverTimestamp() });
     const snap = await ref.get();
-    return json({ ok: true, release: { id: "android", ...snap.data() } });
+    return json({ ok: true, release: { id: "android", ...snap.data() }, historyId: histRef.id });
+  } catch (e) { return errResponse(e); }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const admin = await requireAdmin(req);
+    const db = adminDb();
+    const ref = db.collection("releases").doc("android");
+    const snap = await ref.get();
+    const prev = snap.data() || {};
+    const withdrawn = {
+      latestVersionCode: 0, latestVersionName: "", minSupportedVersionCode: 0,
+      apkUrl: "", storeUrl: "", titleAr: "لا يوجد إصدار منشور", messageAr: "", force: false,
+      status: "withdrawn", updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.email ?? admin.uid,
+    };
+    await ref.set(withdrawn, { merge: true });
+    await db.collection("release_history").add({ ...prev, platform: "android", action: "withdraw_live", createdAt: FieldValue.serverTimestamp(), by: admin.email ?? admin.uid });
+    return json({ ok: true, withdrawn: true });
   } catch (e) { return errResponse(e); }
 }

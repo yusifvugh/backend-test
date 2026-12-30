@@ -21,25 +21,39 @@ export async function POST(req: Request) {
     const body = await readJson(req, schema);
     const db = adminDb();
     const now = FieldValue.serverTimestamp();
-    const notifDoc = { title: body.title, body: body.body, kind: body.kind, route: body.route ?? null, read: false, createdAt: now, source: "admin", sentBy: admin.email ?? admin.uid };
+    const centralRef = db.collection("admin_notifications").doc();
+    const notifPayload = {
+      title: body.title,
+      body: body.body,
+      kind: body.kind,
+      route: body.route ?? null,
+      targetUid: body.targetUid ?? null,
+      status: "sent",
+      createdAt: now,
+      updatedAt: now,
+      sentBy: admin.email ?? admin.uid,
+      withdrawnAt: null,
+    };
 
     let targetUids: string[] = [];
     if (body.targetUid) {
       targetUids = [body.targetUid];
     } else {
-      // broadcast: users that have any device token
       const usersSnap = await db.collection("users").select().limit(1000).get();
       targetUids = usersSnap.docs.map(d => d.id);
     }
 
-    // store inbox notification per user
-    const batchSize = 400;
+    await centralRef.set({ ...notifPayload, targetCount: targetUids.length });
+
+    // store inbox notification per user (same id for easy sync)
+    const inboxDoc = { title: body.title, body: body.body, kind: body.kind, route: body.route ?? null, read: false, createdAt: now, updatedAt: now, source: "admin", sentBy: admin.email ?? admin.uid, adminNotificationId: centralRef.id, status: "sent" };
+    const batchSize = 350;
     for (let i = 0; i < targetUids.length; i += batchSize) {
       const chunk = targetUids.slice(i, i + batchSize);
       const batch = db.batch();
       for (const uid of chunk) {
-        const ref = db.collection("users").doc(uid).collection("notifications").doc();
-        batch.set(ref, notifDoc);
+        const ref = db.collection("users").doc(uid).collection("notifications").doc(centralRef.id);
+        batch.set(ref, inboxDoc, { merge: true });
       }
       await batch.commit();
     }
@@ -60,12 +74,13 @@ export async function POST(req: Request) {
       const res = await adminMessaging().sendEachForMulticast({
         tokens,
         notification: { title: body.title, body: body.body },
-        data: { kind: body.kind, route: body.route ?? "", source: "admin" },
+        data: { kind: body.kind, route: body.route ?? "", source: "admin", notificationId: centralRef.id },
         android: { priority: "high" },
       });
       sent = res.successCount;
     }
 
-    return json({ ok: true, usersTargeted: targetUids.length, tokensTargeted: tokens.length, pushSuccess: sent });
+    await centralRef.set({ pushSuccess: sent, tokensTargeted: tokens.length }, { merge: true });
+    return json({ ok: true, id: centralRef.id, usersTargeted: targetUids.length, tokensTargeted: tokens.length, pushSuccess: sent });
   } catch (e) { return errResponse(e); }
 }
