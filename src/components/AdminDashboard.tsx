@@ -1,8 +1,9 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getClientAuth, googleProvider, hasFirebaseClientConfig, onAuthStateChanged, signInWithPopup, signOut, type User } from "@/lib/firebase-client";
 
-type Tab = "overview" | "feedback" | "releases" | "notifications" | "settings";
+type Tab = "overview" | "feedback" | "releases" | "notifications" | "devices" | "events" | "quran" | "settings";
 
 async function api(path: string, token: string, init?: RequestInit) {
   const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}), Authorization: `Bearer ${token}` } });
@@ -92,6 +93,9 @@ export default function AdminDashboard() {
     { id: "feedback", label: "البلاغات" },
     { id: "releases", label: "الإصدارات" },
     { id: "notifications", label: "الإشعارات" },
+    { id: "devices", label: "الأجهزة" },
+    { id: "events", label: "أحداث الإصدارات" },
+    { id: "quran", label: "القرآن" },
     { id: "settings", label: "الإعدادات" },
   ];
 
@@ -119,6 +123,9 @@ export default function AdminDashboard() {
         {tab === "feedback" && <FeedbackTab token={token} />}
         {tab === "releases" && <ReleasesTab token={token} />}
         {tab === "notifications" && <NotificationsTab token={token} />}
+        {tab === "devices" && <DevicesTab token={token} />}
+        {tab === "events" && <EventsTab token={token} />}
+        {tab === "quran" && <QuranTab />}
         {tab === "settings" && <SettingsTab />}
       </main>
     </div>
@@ -280,4 +287,22 @@ function SettingsTab() {
       </div>
     </div>
   );
+}
+
+function DevicesTab({ token }: { token: string }) {
+  const [items, setItems] = useState<any[]>([]);
+  const [err, setErr] = useState("");
+  useEffect(() => { api('/api/v1/admin/devices?limit=200', token).then(d=>setItems(d.items||[])).catch(e=>setErr(e.message)); }, [token]);
+  return <div><h2 className="text-xl font-bold mb-4">الأجهزة المسجلة ({items.length})</h2>{err && <p className="text-sm text-red-700 mb-3">{err}</p>}<div className="card overflow-auto"><table className="min-w-full text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="p-3 text-right">UID</th><th className="p-3 text-right">Platform</th><th className="p-3 text-right">Token</th><th className="p-3 text-right">Updated</th></tr></thead><tbody className="divide-y">{items.map((it:any)=>(<tr key={it.id}><td className="p-3 font-mono text-xs">{it.uid||'-'}</td><td className="p-3">{it.platform||'-'}</td><td className="p-3 font-mono text-xs max-w-[260px] truncate">{it.token||it.id}</td><td className="p-3 text-xs">{it.updatedAt?new Date(it.updatedAt).toLocaleString('ar-EG'):'-'}</td></tr>))}{items.length===0 && <tr><td className="p-4 text-slate-500" colSpan={4}>لا توجد أجهزة بعد.</td></tr>}</tbody></table></div></div>;
+}
+
+function EventsTab({ token }: { token: string }) {
+  const [items, setItems] = useState<any[]>([]);
+  const [err, setErr] = useState("");
+  useEffect(() => { api('/api/v1/admin/events?limit=200', token).then(d=>setItems(d.items||[])).catch(e=>setErr(e.message)); }, [token]);
+  return <div><h2 className="text-xl font-bold mb-4">أحداث الإصدارات ({items.length})</h2>{err && <p className="text-sm text-red-700 mb-3">{err}</p>}<div className="card overflow-auto"><table className="min-w-full text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="p-3 text-right">Type</th><th className="p-3 text-right">Version</th><th className="p-3 text-right">Platform</th><th className="p-3 text-right">Source</th><th className="p-3 text-right">Time</th></tr></thead><tbody className="divide-y">{items.map((it:any)=>(<tr key={it.id}><td className="p-3">{it.type||'-'}</td><td className="p-3">{it.versionName||it.versionCode||'-'}</td><td className="p-3">{it.platform||'-'}</td><td className="p-3">{it.source||'-'}</td><td className="p-3 text-xs">{it.receivedAt?new Date(it.receivedAt).toLocaleString('ar-EG'):'-'}</td></tr>))}{items.length===0 && <tr><td className="p-4 text-slate-500" colSpan={5}>لا توجد أحداث بعد.</td></tr>}</tbody></table></div></div>;
+}
+
+function QuranTab() {
+  return <div><h2 className="text-xl font-bold mb-4">مستعرض القرآن</h2><div className="card p-5 space-y-3"><p className="text-slate-700">تم إضافة مستعرض قرآن عام داخل الموقع يعرض كل سورة وكل آية بتفاصيلها (نص، ترجمة، تفسير، صوت، صفحة/جزء/حزب/منزل/ركوع/سجدة).</p><Link className="btn-primary" href="/quran">فتح مستعرض القرآن</Link></div></div>;
 }
