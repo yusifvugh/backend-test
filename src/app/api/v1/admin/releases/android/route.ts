@@ -4,6 +4,7 @@ import { readJson } from "@/lib/validation";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { writeAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,7 @@ export async function PUT(req: Request) {
     const histRef = db.collection("release_history").doc();
     await histRef.set({ ...payload, platform: "android", historyId: histRef.id, createdAt: FieldValue.serverTimestamp() });
     const snap = await ref.get();
+    await writeAudit({ actor: admin.email ?? admin.uid, action: 'release.publish', targetType: 'release', targetId: 'android', details: { versionCode: body.latestVersionCode, versionName: body.latestVersionName, historyId: histRef.id } });
     return json({ ok: true, release: { id: "android", ...snap.data() }, historyId: histRef.id });
   } catch (e) { return errResponse(e); }
 }
@@ -57,6 +59,7 @@ export async function DELETE(req: Request) {
     };
     await ref.set(withdrawn, { merge: true });
     await db.collection("release_history").add({ ...prev, platform: "android", action: "withdraw_live", createdAt: FieldValue.serverTimestamp(), by: admin.email ?? admin.uid });
+    await writeAudit({ actor: admin.email ?? admin.uid, action: 'release.withdraw_live', targetType: 'release', targetId: 'android' });
     return json({ ok: true, withdrawn: true });
   } catch (e) { return errResponse(e); }
 }

@@ -4,6 +4,7 @@ import { readJson } from "@/lib/validation";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { writeAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -49,13 +50,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       await batch.commit();
     }
     const fresh = await ref.get();
+    await writeAudit({ actor: admin.email ?? admin.uid, action: 'notification.update', targetType: 'notification', targetId: id, details: body as any });
     return json({ ok: true, item: { id, ...fresh.data() } });
   } catch (e) { return errResponse(e); }
 }
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const { id } = await ctx.params;
     const url = new URL(req.url);
     const mode = url.searchParams.get("mode") || "withdraw"; // withdraw | hard
@@ -76,9 +78,11 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
 
     if (mode === "hard") {
       await ref.delete();
+      await writeAudit({ actor: admin.email ?? admin.uid, action: 'notification.delete_hard', targetType: 'notification', targetId: id });
       return json({ ok: true, id, mode: "hard" });
     }
     await ref.set({ status: "withdrawn", withdrawnAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    await writeAudit({ actor: admin.email ?? admin.uid, action: 'notification.withdraw', targetType: 'notification', targetId: id });
     return json({ ok: true, id, mode: "withdrawn" });
   } catch (e) { return errResponse(e); }
 }

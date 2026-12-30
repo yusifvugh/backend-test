@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getClientAuth, googleProvider, hasFirebaseClientConfig, onAuthStateChanged, signInWithPopup, signOut, type User } from "@/lib/firebase-client";
 
-type Tab = "overview" | "feedback" | "releases" | "notifications" | "devices" | "events" | "settings";
+type Tab = "overview" | "analytics" | "feedback" | "releases" | "notifications" | "devices" | "events" | "audit" | "settings";
 
 async function api(path: string, token: string, init?: RequestInit) {
   const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}), Authorization: `Bearer ${token}` } });
@@ -14,11 +14,13 @@ async function api(path: string, token: string, init?: RequestInit) {
 
 const navItems: { id: Tab; label: string; hint: string }[] = [
   { id: "overview", label: "نظرة عامة", hint: "حالة النظام والأرقام" },
+  { id: "analytics", label: "تحليلات الاستخدام", hint: "الفتح والنشاط والمدة" },
   { id: "feedback", label: "البلاغات", hint: "بلاغات المستخدمين" },
   { id: "releases", label: "الإصدارات", hint: "نشر/تعديل/سحب" },
   { id: "notifications", label: "الإشعارات", hint: "إرسال وسجل كامل" },
   { id: "devices", label: "الأجهزة", hint: "الأجهزة المسجلة" },
   { id: "events", label: "أحداث الإصدارات", hint: "تتبع التحديث" },
+  { id: "audit", label: "سجل النشاط", hint: "كل إجراءات الأدمن" },
   { id: "settings", label: "الإعدادات", hint: "إعدادات التشغيل" },
 ];
 
@@ -113,11 +115,13 @@ export default function AdminDashboard() {
           </header>
           <div className="container-page py-6 animate-fade-up">
             {tab === "overview" && <Overview token={token} />}
+            {tab === "analytics" && <AnalyticsTab token={token} />}
             {tab === "feedback" && <FeedbackTab token={token} />}
             {tab === "releases" && <ReleasesTab token={token} />}
             {tab === "notifications" && <NotificationsTab token={token} />}
             {tab === "devices" && <DevicesTab token={token} />}
             {tab === "events" && <EventsTab token={token} />}
+            {tab === "audit" && <AuditTab token={token} />}
             {tab === "settings" && <SettingsTab />}
           </div>
         </main>
@@ -495,4 +499,103 @@ function SettingsTab() {
       </div>
     </div>
   );
+}
+
+function fmtDur(sec:number){
+  sec = Math.max(0, Math.floor(sec||0));
+  const h = Math.floor(sec/3600); const m = Math.floor((sec%3600)/60); const s = sec%60;
+  if (h>0) return `${h}س ${m}د`;
+  if (m>0) return `${m}د ${s}ث`;
+  return `${s}ث`;
+}
+
+function AnalyticsTab({ token }: { token: string }) {
+  const [summary, setSummary] = useState<any>(null);
+  const [active, setActive] = useState<any>(null);
+  const [err, setErr] = useState("");
+  const [days, setDays] = useState(30);
+  async function load(d=days){
+    setErr("");
+    try {
+      const [s,a] = await Promise.all([
+        api(`/api/v1/admin/analytics/summary?days=${d}`, token),
+        api(`/api/v1/admin/analytics/active`, token),
+      ]);
+      setSummary(s); setActive(a);
+    } catch(e:any){ setErr(e.message); }
+  }
+  useEffect(()=>{ load(days); }, [token, days]);
+  const maxSessions = Math.max(1, ...((summary?.items||[]).map((x:any)=>Number(x.sessions||0))));
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-slate-500">تتبع فتح التطبيق، النشاط الحالي، وعدد الجلسات والمدة.</p>
+      <div className="flex gap-2">
+        {[7,30,90].map(d => <button key={d} className={days===d?"btn-primary":"btn-secondary"} onClick={()=>setDays(d)}>{d} يوم</button>)}
+        <button className="btn-secondary" onClick={()=>load(days)}>تحديث</button>
+      </div>
+    </div>
+    {err && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{err}</div>}
+
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger">
+      <StatCard label="المستخدمون الآن" value={active?.count ?? "—"} hint="نشط خلال آخر دقيقتين" />
+      <StatCard label="فتح اليوم" value={summary?.today?.opens ?? "—"} hint="Installs فريدة فتحت اليوم" />
+      <StatCard label="جلسات اليوم" value={summary?.today?.sessions ?? "—"} hint="عدد مرات الفتح/الجلسات" />
+      <StatCard label="مدة استخدام اليوم" value={fmtDur(Number(summary?.today?.totalDurationSec||0))} hint="إجمالي الوقت داخل التطبيق" />
+    </div>
+
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard label={`جلسات آخر ${days} يوم`} value={summary?.range?.totalSessions ?? "—"} />
+      <StatCard label={`فتحات فريدة (${days} يوم)`} value={summary?.range?.totalOpens ?? "—"} />
+      <StatCard label={`إجمالي المدة (${days} يوم)`} value={fmtDur(Number(summary?.range?.totalDurationSec||0))} />
+      <StatCard label="متوسط مدة الجلسة" value={fmtDur(Number(summary?.range?.avgDurationSec||0))} hint={`جلسات منتهية: ${summary?.range?.endedSessions ?? 0}`} />
+    </div>
+
+    <div className="grid gap-6 xl:grid-cols-[1.2fr_.8fr]">
+      <div className="card p-6">
+        <h2 className="font-bold text-slate-900 mb-4">الجلسات اليومية</h2>
+        <div className="space-y-2">
+          {(summary?.items||[]).length===0 && <p className="text-sm text-slate-500">لا توجد بيانات بعد. ستظهر بعد إرسال heartbeat من التطبيق.</p>}
+          {(summary?.items||[]).map((d:any)=> (
+            <div key={d.day} className="grid grid-cols-[90px_1fr_70px] items-center gap-3 text-sm">
+              <div className="text-slate-500 text-xs">{d.day}</div>
+              <div className="h-3 rounded-full bg-[#EFE7D4] overflow-hidden"><div className="h-full rounded-full" style={{width:`${Math.max(4, (Number(d.sessions||0)/maxSessions)*100)}%`, background:'linear-gradient(90deg,#17634D,#8A6A1E)'}} /></div>
+              <div className="font-medium text-slate-700 text-left">{Number(d.sessions||0)}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card p-6">
+        <h2 className="font-bold text-slate-900 mb-4">المستخدمون النشطون الآن</h2>
+        <div className="space-y-3 max-h-[420px] overflow-auto">
+          {(active?.items||[]).length===0 && <p className="text-sm text-slate-500">لا يوجد مستخدم نشط الآن.</p>}
+          {(active?.items||[]).map((it:any)=> (
+            <div key={it.id} className="rounded-xl border border-[var(--border)] bg-white/60 p-3">
+              <div className="flex items-center justify-between gap-2"><div className="font-mono text-xs truncate">{it.installId||it.id}</div><span className="badge bg-emerald-50 text-emerald-800">نشط</span></div>
+              <div className="mt-2 text-xs text-slate-500 space-y-1">
+                <div>الشاشة: {it.lastScreen||'-'}</div>
+                <div>الإصدار: {it.appVersion||'-'} ({it.platform||'-'})</div>
+                <div>آخر ظهور: {it.lastSeenAt ? new Date(it.lastSeenAt).toLocaleString('ar-EG') : '-'}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
+function AuditTab({ token }: { token: string }) {
+  const [items, setItems] = useState<any[]>([]);
+  const [err, setErr] = useState("");
+  async function load(){ try{ const d = await api('/api/v1/admin/audit?limit=150', token); setItems(d.items||[]);} catch(e:any){ setErr(e.message);} }
+  useEffect(()=>{ load(); }, [token]);
+  return <div className="space-y-4">
+    <div className="flex items-center justify-between gap-3"><p className="text-sm text-slate-500">سجل كل إجراءات الأدمن (إرسال/تعديل/سحب/حذف/نشر).</p><button className="btn-secondary" onClick={load}>تحديث</button></div>
+    {err && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{err}</div>}
+    <div className="table-wrap"><table className="table"><thead><tr><th>الوقت</th><th>الممثل</th><th>الإجراء</th><th>الهدف</th><th>تفاصيل</th></tr></thead><tbody>
+      {items.map((it:any)=>(<tr key={it.id}><td className="text-xs whitespace-nowrap">{it.createdAt?new Date(it.createdAt).toLocaleString('ar-EG'):'-'}</td><td className="text-xs">{it.actor||'-'}</td><td><span className="badge bg-slate-100 text-slate-700">{it.action||'-'}</span></td><td className="text-xs">{it.targetType||'-'} {it.targetId?`#${it.targetId}`:''}</td><td className="text-xs max-w-[360px]"><pre className="whitespace-pre-wrap break-all font-sans">{it.details?JSON.stringify(it.details):'-'}</pre></td></tr>))}
+      {items.length===0 && <tr><td className="p-5 text-slate-500" colSpan={5}>لا يوجد نشاط بعد.</td></tr>}
+    </tbody></table></div>
+  </div>;
 }

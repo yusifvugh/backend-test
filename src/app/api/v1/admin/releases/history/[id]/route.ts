@@ -4,6 +4,7 @@ import { readJson } from "@/lib/validation";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { writeAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -35,15 +36,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       await db.collection("releases").doc("android").set({ ...patch, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.email ?? admin.uid }, { merge: true });
     }
     const fresh = await ref.get();
+    await writeAudit({ actor: admin.email ?? admin.uid, action: 'release.history_update', targetType: 'release_history', targetId: id, details: { applyToLive: !!applyToLive } });
     return json({ ok: true, item: { id, ...fresh.data() } });
   } catch (e) { return errResponse(e); }
 }
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const { id } = await ctx.params;
     await adminDb().collection("release_history").doc(id).delete();
+    await writeAudit({ actor: admin.email ?? admin.uid, action: 'release.history_delete', targetType: 'release_history', targetId: id });
     return json({ ok: true, id, deleted: true });
   } catch (e) { return errResponse(e); }
 }

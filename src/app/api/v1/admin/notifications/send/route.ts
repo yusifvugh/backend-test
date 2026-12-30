@@ -4,6 +4,7 @@ import { readJson } from "@/lib/validation";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb, adminMessaging } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { writeAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +82,7 @@ export async function POST(req: Request) {
     }
 
     await centralRef.set({ pushSuccess: sent, tokensTargeted: tokens.length }, { merge: true });
+    await writeAudit({ actor: admin.email ?? admin.uid, action: 'notification.send', targetType: 'notification', targetId: centralRef.id, details: { title: body.title, kind: body.kind, route: body.route ?? null, targetUid: body.targetUid ?? null, usersTargeted: targetUids.length, pushSuccess: sent } });
     return json({ ok: true, id: centralRef.id, usersTargeted: targetUids.length, tokensTargeted: tokens.length, pushSuccess: sent });
   } catch (e) { return errResponse(e); }
 }

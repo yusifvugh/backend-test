@@ -4,6 +4,7 @@ import { readJson } from "@/lib/validation";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { writeAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const ref = adminDb().collection("feedback").doc(id);
     await ref.set({ ...body, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.email ?? admin.uid }, { merge: true });
     const snap = await ref.get();
+    await writeAudit({ actor: admin.email ?? admin.uid, action: "feedback.update", targetType: "feedback", targetId: id, details: body as any });
     return json({ id: snap.id, ...snap.data() });
   } catch (e) { return errResponse(e); }
 }
