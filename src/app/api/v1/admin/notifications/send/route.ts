@@ -23,11 +23,12 @@ export async function POST(req: Request) {
     const db = adminDb();
     const now = FieldValue.serverTimestamp();
     const centralRef = db.collection("admin_notifications").doc();
+    const route = body.route && body.route.trim() ? body.route.trim() : null;
     const notifPayload = {
       title: body.title,
       body: body.body,
       kind: body.kind,
-      route: body.route ?? null,
+      route,
       targetUid: body.targetUid ?? null,
       status: "sent",
       createdAt: now,
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
     await centralRef.set({ ...notifPayload, targetCount: targetUids.length });
 
     // store inbox notification per user (same id for easy sync)
-    const inboxDoc = { title: body.title, body: body.body, kind: body.kind, route: body.route ?? null, read: false, createdAt: now, updatedAt: now, source: "admin", sentBy: admin.email ?? admin.uid, adminNotificationId: centralRef.id, status: "sent" };
+    const inboxDoc = { title: body.title, body: body.body, kind: body.kind, route, read: false, createdAt: now, updatedAt: now, source: "admin", sentBy: admin.email ?? admin.uid, adminNotificationId: centralRef.id, status: "sent" };
     const batchSize = 350;
     for (let i = 0; i < targetUids.length; i += batchSize) {
       const chunk = targetUids.slice(i, i + batchSize);
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
       const res = await adminMessaging().sendEachForMulticast({
         tokens,
         notification: { title: body.title, body: body.body },
-        data: { kind: body.kind, route: body.route ?? "", source: "admin", notificationId: centralRef.id },
+        data: { kind: body.kind, route: route ?? "", source: "admin", notificationId: centralRef.id },
         android: { priority: "high" },
       });
       sent = res.successCount;
